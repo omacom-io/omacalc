@@ -40,13 +40,109 @@ ApplicationWindow {
     Shortcut {
         sequences: ["Ctrl+C", "Meta+C"]
         context: Qt.ApplicationShortcut
+        enabled: win.mode === 0
         onActivated: backend.copyResult()
     }
 
     Shortcut {
         sequences: ["Ctrl+V", "Meta+V"]
         context: Qt.ApplicationShortcut
+        enabled: win.mode === 0
         onActivated: backend.pasteNumber()
+    }
+
+    // Which face is showing: 0 Standard, 1 Scientific, 2 Graphing, 3 Integral.
+    property int mode: 0
+    readonly property var curveColors: [backend.themeAccent, "#e5737f", "#7fc8a9",
+                                    "#6fa8dc", "#c792ea", "#e0b36c"]
+
+    function setMode(next) {
+        if (next === mode)
+            return;
+        const wide = next >= 2;
+        const size = backend.defaultWindowSize();
+        // Plots need room beside their inputs; the keypads do not. Only grow
+        // or shrink when the window is far from the new face's size, so a
+        // size the user picked survives switching back and forth.
+        if (wide && width < size.width * 1.8) {
+            width = Math.round(size.width * 2.4);
+            height = Math.max(height, Math.round(size.height * 1.1));
+        } else if (!wide && width > size.width * 1.5) {
+            width = size.width;
+            height = next === 1 ? Math.round(size.height * 1.15) : size.height;
+        }
+        mode = next;
+        Qt.callLater(function() {
+            if (mode === 0) face.forceActiveFocus();
+            else if (mode === 1) scientificPage.focusEntry();
+            else if (mode === 2) graphPage.focusEntry();
+            else integralPage.focusEntry();
+        });
+    }
+
+    Shortcut { sequence: "Ctrl+1"; context: Qt.ApplicationShortcut; onActivated: win.setMode(0) }
+    Shortcut { sequence: "Ctrl+2"; context: Qt.ApplicationShortcut; onActivated: win.setMode(1) }
+    Shortcut { sequence: "Ctrl+3"; context: Qt.ApplicationShortcut; onActivated: win.setMode(2) }
+    Shortcut { sequence: "Ctrl+4"; context: Qt.ApplicationShortcut; onActivated: win.setMode(3) }
+
+    ModeBar {
+        id: modeBar
+        anchors.top: parent.top
+        anchors.left: parent.left
+        anchors.topMargin: 10
+        anchors.leftMargin: 12
+        current: win.mode
+        labels: [qsTr("Standard"), qsTr("Scientific"), qsTr("Graphing"), qsTr("Integral")]
+        pageColor: win.pageColor
+        inkColor: win.inkColor
+        accentColor: backend.themeAccent
+        fontPixelSize: Math.max(11, Math.min(14, Math.round(win.width / 34)))
+        onSelected: function(index) { win.setMode(index); }
+    }
+
+    readonly property real pageScale: Math.max(0.8, Math.min(1.4, Math.min(width / 900, height / 600) * 1.15))
+
+    ScientificPage {
+        id: scientificPage
+        visible: win.mode === 1
+        anchors.top: modeBar.bottom
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        anchors.margins: 16
+        pageColor: win.pageColor
+        inkColor: win.inkColor
+        accentColor: backend.themeAccent
+        uiScale: Math.max(0.8, Math.min(1.6, Math.min(win.width / 420, win.height / 640)))
+    }
+
+    GraphPage {
+        id: graphPage
+        visible: win.mode === 2
+        anchors.top: modeBar.bottom
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        anchors.margins: 16
+        pageColor: win.pageColor
+        inkColor: win.inkColor
+        accentColor: backend.themeAccent
+        curveColors: win.curveColors
+        uiScale: win.pageScale
+    }
+
+    IntegralPage {
+        id: integralPage
+        visible: win.mode === 3
+        anchors.top: modeBar.bottom
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        anchors.margins: 16
+        pageColor: win.pageColor
+        inkColor: win.inkColor
+        accentColor: backend.themeAccent
+        uiScale: win.pageScale
     }
 
     Shortcut {
@@ -57,8 +153,13 @@ ApplicationWindow {
 
     Item {
         id: face
-        anchors.fill: parent
+        visible: win.mode === 0
+        anchors.top: modeBar.bottom
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
         anchors.margins: win.scaledSize(20)
+        anchors.topMargin: win.scaledSize(12)
         focus: true
 
         // The numpad without NumLock sends navigation keys. A calculator has no

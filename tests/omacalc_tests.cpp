@@ -8,8 +8,11 @@
 #include <QSettings>
 #include <QVariant>
 #include <cmath>
+#include <limits>
 
 #include "backend.h"
+#include "expression.h"
+#include "mathtools.h"
 #include "systemtheme.h"
 #include "translator.h"
 
@@ -464,6 +467,90 @@ private slots:
         QLocale::setDefault(QLocale::c());
 
         QCOMPARE(display, QStringLiteral("Fejl"));
+    }
+
+    void evaluatesExpressions() {
+        const auto value = [](const QString &text, bool degrees = false) {
+            const Expression expression = Expression::compile(text, {QStringLiteral("x")}, degrees);
+            if (!expression.isValid())
+                qWarning() << text << expression.error();
+            return expression.evaluate(2.0);
+        };
+        QCOMPARE(value("1 + 2 * 3"), 7.0);
+        QCOMPARE(value("2^3^2"), 512.0);
+        QCOMPARE(value("-2^2"), -4.0);
+        QCOMPARE(value("2x"), 4.0);
+        QCOMPARE(value("3(x + 1)"), 9.0);
+        QCOMPARE(value("(x + 1)(x - 1)"), 3.0);
+        QCOMPARE(value("x2"), 4.0);
+        QCOMPARE(value("|x - 5|"), 3.0);
+        QCOMPARE(value("2|x - 5|"), 6.0);
+        QCOMPARE(value("5!"), 120.0);
+        QCOMPARE(value("sqrt(16) + √9"), 7.0);
+        QCOMPARE(value("x²"), 4.0);
+        QCOMPARE(value("log(1000)"), 3.0);
+        QCOMPARE(value("log(8, 2)"), 3.0);
+        QCOMPARE(value("root(-8, 3)"), -2.0);
+        QCOMPARE(value("(-8)^(1/3)"), -2.0);
+        QCOMPARE(value("1e3 + 2e"), 1000.0 + 2 * M_E);
+        QCOMPARE(value("6 ÷ 3 × 2 − 1"), 3.0);
+        QVERIFY(qAbs(value("sin(pi/2)") - 1) < 1e-15);
+        QVERIFY(qAbs(value("sin 2x") - std::sin(4.0)) < 1e-15);
+        QVERIFY(qAbs(value("sin^2 x + cos^2 x") - 1) < 1e-15);
+        QVERIFY(qAbs(value("xsinx") - 2 * std::sin(2.0)) < 1e-15);
+        QVERIFY(qAbs(value("2pix") - 4 * M_PI) < 1e-12);
+        QVERIFY(qAbs(value("sin(30)", true) - 0.5) < 1e-15);
+        QVERIFY(qAbs(value("asin(0.5)", true) - 30) < 1e-12);
+        QVERIFY(qAbs(value("e^(ln(x))") - 2) < 1e-15);
+        QVERIFY(std::isnan(value("sqrt(-1)")));
+    }
+
+    void reportsExpressionErrors() {
+        QVERIFY(!Expression::compile("").isValid());
+        QVERIFY(!Expression::compile("2 +").isValid());
+        QVERIFY(!Expression::compile("(1 + 2").isValid());
+        QVERIFY(!Expression::compile("|x", {"x"}).isValid());
+        QVERIFY(!Expression::compile("foo(2)").isValid());
+        QVERIFY(!Expression::compile("x").isValid());  // No variables allowed.
+        QVERIFY(!Expression::compile("root(2)").isValid());
+        QVERIFY(Expression::compile("foo(2)").error().contains("foo"));
+        QCOMPARE(Expression::withoutAssignment("y = x^2"), QStringLiteral(" x^2"));
+        QCOMPARE(Expression::withoutAssignment("f(x)=x"), QStringLiteral("x"));
+    }
+
+    void integrates() {
+        const auto integral = [](const QString &text, double from, double to) {
+            return integrate(Expression::compile(text, {QStringLiteral("x")}), from, to);
+        };
+        const double inf = std::numeric_limits<double>::infinity();
+        QVERIFY(qAbs(integral("sin(x)", 0, M_PI).value - 2) < 1e-12);
+        QVERIFY(qAbs(integral("x^2", 0, 1).value - 1.0 / 3) < 1e-14);
+        QVERIFY(qAbs(integral("x^2", 1, 0).value + 1.0 / 3) < 1e-14);
+        QVERIFY(qAbs(integral("e^(-x^2)", -inf, inf).value - std::sqrt(M_PI)) < 1e-9);
+        QVERIFY(qAbs(integral("1/x^2", 1, inf).value - 1) < 1e-9);
+        QVERIFY(qAbs(integral("e^x", -inf, 0).value - 1) < 1e-9);
+        QVERIFY(qAbs(integral("1/sqrt(x)", 0, 1).value - 2) < 1e-6);
+        QVERIFY(qAbs(integral("|x|", -1, 2).value - 2.5) < 1e-10);
+        QVERIFY(integral("x", 3, 3).ok);
+        QVERIFY(!integral("1/x", 0, inf).ok || !integral("1/x", 0, inf).converged);
+        QVERIFY(!integral("sqrt(x)", -2, -1).ok);
+    }
+
+    void evaluatesForTheInterface() {
+        MathTools tools;
+        QVariantMap result = tools.evaluate("ans * 2", false, 21);
+        QVERIFY(result.value("ok").toBool());
+        QCOMPARE(result.value("text").toString(), QStringLiteral("42"));
+        QCOMPARE(tools.evaluate("sin(pi)", false, 0).value("text").toString(), QStringLiteral("0"));
+        QCOMPARE(tools.evaluate("0 - 1234", false, 0).value("text").toString(), QStringLiteral("−1,234"));
+        QVERIFY(!tools.evaluate("2 +", false, 0).value("ok").toBool());
+
+        result = tools.integrate("y = 2x", "0", "pi/pi + 1");
+        QVERIFY(result.value("ok").toBool());
+        QCOMPARE(result.value("text").toString(), QStringLiteral("4"));
+        QVERIFY(!tools.integrate("x", "zzz", "1").value("ok").toBool());
+        QCOMPARE(tools.checkFunction("sin(x)"), QString());
+        QVERIFY(!tools.checkFunction("sin(").isEmpty());
     }
 
     void formatsNumbers() {

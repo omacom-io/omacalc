@@ -37,6 +37,32 @@ Everything works from the keyboard too:
 - `Ctrl+C` or `Super+C` copies the result, without separators.
 - `Ctrl+V` or `Super+V` pastes a number, with or without separators.
 
+## Modes
+
+The tabs along the top switch modes, as do `Ctrl+1` to `Ctrl+4`. The window
+widens for the plotting modes.
+
+- **Standard** — the keypad calculator described above.
+- **Scientific** — type or tap a whole expression and see its value as you
+  type: `2sin(30) + √16`, `5!`, `log(8, 2)`, `root(27, 3)`. `DEG`/`RAD`
+  switches the angle unit. `Enter` keeps the line in the history and stores
+  the value as `ans`. Starting the next line with an operator continues from
+  it. `Up` recalls the last line, and clicking a history line edits it again.
+- **Graphing** — up to six curves `y = f(x)` in different colors. Drag to pan,
+  scroll or pinch to zoom around the pointer, and double-click to reset. Hover
+  to read each curve's value at the pointer. Asymptotes, as in `tan(x)` or
+  `1/x`, are left open instead of joined.
+- **Integral** — the definite integral `∫ f(x) dx` from `a` to `b`, computed
+  with adaptive Gauss–Kronrod quadrature as you type and shaded on the plot.
+  Limits may be expressions (`pi/2`) or `inf`/`-inf` for improper integrals,
+  so `e^(-x^2)` from `-inf` to `inf` gives √π ≈ `1.7724538509`.
+
+Expressions accept `+ − × ÷ ^ !`, parentheses, `|x|`, implicit multiplication
+(`2x`, `3(x+1)`, `xsinx`), `π`/`pi`, `e`, and the functions `sin cos tan cot
+sec csc asin acos atan sinh cosh tanh asinh acosh atanh sqrt cbrt abs ln log
+lg log2 exp floor ceil round sign gamma root mod min max`. `sin^2 x` means
+`(sin x)^2`, and `sin 2x` means `sin(2x)`.
+
 Colors follow the current Omarchy theme (`~/.local/state/omarchy/current/theme/colors.toml`)
 and re-tint live when the theme changes. Text follows the desktop text size —
 `omarchy display text size`, or GNOME's `text-scaling-factor`.

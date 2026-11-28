@@ -4,6 +4,7 @@
 #include <QIcon>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
+#include <QtQml/qqml.h>
 #include <QQmlError>
 #include <QQuickStyle>
 #include <QUrl>
@@ -11,6 +12,8 @@
 #include <QFile>
 
 #include "backend.h"
+#include "graphview.h"
+#include "mathtools.h"
 #include "systemtheme.h"
 #include "translator.h"
 
@@ -68,6 +71,9 @@ int main(int argc, char *argv[]) {
             qWarning().noquote() << warning.toString();
     });
     engine.rootContext()->setContextProperty(QStringLiteral("backend"), &backend);
+    MathTools mathTools(&app);
+    engine.rootContext()->setContextProperty(QStringLiteral("mathTools"), &mathTools);
+    qmlRegisterType<GraphView>("Omacalc", 1, 0, "GraphView");
 
     engine.load(QUrl(QStringLiteral("qrc:/Main.qml")));
     if (engine.rootObjects().isEmpty()) {
