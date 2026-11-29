@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.Material
 import QtQuick.Layouts
+import QtQuick.Window
 
 ApplicationWindow {
     id: win
@@ -56,27 +57,45 @@ ApplicationWindow {
     property int mode: 0
     readonly property int modeCount: 7
     function isWide(face) { return face >= 2 && face <= 4; }
-    // The keypad faces with more on them than Standard open taller.
-    function heightFactor(face) { return face === 6 ? 1.25 : (face === 1 || face === 5 ? 1.15 : 1); }
+    // Each face's comfortable size, as a multiple of the Standard keypad's:
+    // the plots want room beside their inputs, and the busier keypads want
+    // more height.
+    function sizeFactors(face) {
+        if (isWide(face)) return { w: 2.4, h: 1.2 };
+        if (face === 1) return { w: 1.1, h: 1.2 };
+        if (face === 5) return { w: 1.05, h: 1.15 };
+        if (face === 6) return { w: 1.1, h: 1.28 };
+        return { w: 1, h: 1 };
+    }
     readonly property var curveColors: [backend.themeAccent, "#e5737f", "#7fc8a9",
                                     "#6fa8dc", "#c792ea", "#e0b36c"]
 
     function setMode(next) {
         if (next === mode)
             return;
-        const wide = isWide(next);
         const size = backend.defaultWindowSize();
-        // Plots need room beside their inputs; the keypads do not. Only grow
-        // or shrink when the window is far from the new face's size, so a
-        // size the user picked survives switching back and forth.
-        if (wide && width < size.width * 1.8) {
-            width = Math.round(size.width * 2.4);
-            height = Math.max(height, Math.round(size.height * 1.1));
-        } else if (!wide && width > size.width * 1.5) {
-            width = size.width;
-            height = Math.round(size.height * heightFactor(next));
-        } else if (!wide && height < size.height * heightFactor(next) * 0.95) {
-            height = Math.round(size.height * heightFactor(next));
+        const factors = sizeFactors(next);
+        // Never larger than the screen, less a margin for the bar and gaps.
+        const target = {
+            w: Math.min(Math.round(size.width * factors.w), Math.round(Screen.desktopAvailableWidth * 0.94)),
+            h: Math.min(Math.round(size.height * factors.h), Math.round(Screen.desktopAvailableHeight * 0.92))
+        };
+        // Grow whenever the face needs more room than the window has; shrink
+        // only when leaving a plot for a keypad, so a size the user picked
+        // survives switching back and forth.
+        let w = width, h = height;
+        if (w < target.w * 0.95) w = target.w;
+        if (h < target.h * 0.95) h = target.h;
+        if (!isWide(next) && isWide(mode) && w > target.w * 1.4) {
+            w = target.w;
+            h = target.h;
+        }
+        if (w !== width || h !== height) {
+            width = w;
+            height = h;
+            // A compositor may ignore the window's own resize, as Hyprland
+            // does for a floating window, so ask it too.
+            backend.requestWindowSize(w, h);
         }
         mode = next;
         Qt.callLater(function() {

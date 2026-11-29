@@ -506,6 +506,18 @@ private slots:
         QVERIFY(qAbs(value("asin(0.5)", true) - 30) < 1e-12);
         QVERIFY(qAbs(value("e^(ln(x))") - 2) < 1e-15);
         QVERIFY(std::isnan(value("sqrt(-1)")));
+
+        // A decimal comma reads as a point, except between a function's
+        // arguments; several groups of three are thousands.
+        QCOMPARE(value("2,5"), 2.5);
+        QCOMPARE(value("2,5x + 0,25"), 5.25);
+        QCOMPARE(value("(1,5)"), 1.5);
+        QCOMPARE(value("max(1,5)"), 5.0);
+        QCOMPARE(value("log(8,2)"), 3.0);
+        QVERIFY(std::isnan(value("max(2,5 , 1)")));  // Three arguments.
+        QCOMPARE(value("1,234,567.5"), 1234567.5);
+        QCOMPARE(value(".5 + 2."), 2.5);
+        QCOMPARE(value("1,5e2"), 150.0);
     }
 
     void reportsExpressionErrors() {
@@ -704,6 +716,8 @@ private slots:
         QCOMPARE(result.value("roots").toList().at(1).toMap().value("text").toString(),
                  QStringLiteral("1.4142135623731"));
         QVERIFY(tools.analyze("cos x = x", "-pi", "pi").value("roots").toList().size() == 1);
+        QCOMPARE(tools.analyze("x = 2,5", "-10", "10").value("roots").toList().first().toMap()
+                     .value("text").toString(), QStringLiteral("2.5"));
         QVERIFY(!tools.analyze("x", "1", "1").value("ok").toBool());
         QVERIFY(!tools.analyze("sin(", "0", "1").value("ok").toBool());
 
@@ -805,6 +819,7 @@ private slots:
                 metres = row.toMap().value("text").toString();
         }
         QCOMPARE(metres, QStringLiteral("3,000"));
+        QVERIFY(converter.convert("length", "km", "1,5").value("ok").toBool());
         QVERIFY(!converter.convert("length", "km", "2 +").value("ok").toBool());
         QVERIFY(!converter.convert("length", "km", "1/0").value("ok").toBool());
     }

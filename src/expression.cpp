@@ -3,6 +3,7 @@
 #include <QCoreApplication>
 #include <QHash>
 #include <QLocale>
+#include <QRegularExpression>
 #include <algorithm>
 #include <cmath>
 #include <limits>
@@ -230,6 +231,12 @@ private:
         text.replace(QChar(0x00B3), QStringLiteral("^3"));     // ³
         m_used.assign(m_variables.size(), false);
 
+        // For each open parenthesis, whether it holds a function's arguments,
+        // where a comma separates them rather than marking a decimal.
+        std::vector<bool> argumentLists;
+        static const QRegularExpression grouped(
+            QStringLiteral("\\d{1,3}(,\\d{3}){2,}(?!\\d)"));
+
         int i = 0;
         while (i < text.size()) {
             const QChar c = text.at(i);
@@ -238,12 +245,35 @@ private:
             } else if (c.isDigit() || (c == QLatin1Char('.') && i + 1 < text.size()
                                        && text.at(i + 1).isDigit())) {
                 int end = i;
-                while (end < text.size() && text.at(end).isDigit())
-                    ++end;
-                if (end < text.size() && text.at(end) == QLatin1Char('.')) {
-                    ++end;
+                QString digits;
+                // A decimal comma, as typed in much of Europe and by the
+                // numpad there: 2,5 is 2.5, while max(1,5) keeps two arguments.
+                const bool commaIsDecimal = argumentLists.empty() || !argumentLists.back();
+                // 1,234,567 is grouped thousands, as this calculator shows them.
+                const QRegularExpressionMatch groups = commaIsDecimal
+                    ? grouped.match(text, i, QRegularExpression::NormalMatch,
+                                    QRegularExpression::AnchorAtOffsetMatchOption)
+                    : QRegularExpressionMatch();
+                if (groups.hasMatch()) {
+                    digits = groups.captured(0);
+                    digits.remove(QLatin1Char(','));
+                    end = i + groups.capturedLength(0);
+                } else {
                     while (end < text.size() && text.at(end).isDigit())
                         ++end;
+                    digits = text.mid(i, end - i);
+                }
+                if (end + 1 < text.size() && text.at(end + 1).isDigit()
+                        && (text.at(end) == QLatin1Char('.')
+                            || (text.at(end) == QLatin1Char(',') && commaIsDecimal && !groups.hasMatch()))) {
+                    digits += QLatin1Char('.');
+                    ++end;
+                    const int fraction = end;
+                    while (end < text.size() && text.at(end).isDigit())
+                        ++end;
+                    digits += text.mid(fraction, end - fraction);
+                } else if (end < text.size() && text.at(end) == QLatin1Char('.')) {
+                    ++end;  // "2." is 2.
                 }
                 // 1e5 is scientific notation, but 2e on its own is 2 × e.
                 if (end < text.size() && (text.at(end) == QLatin1Char('e')
@@ -253,14 +283,16 @@ private:
                                                    || text.at(exponent) == QLatin1Char('-')))
                         ++exponent;
                     if (exponent < text.size() && text.at(exponent).isDigit()) {
+                        const int start = end;
                         end = exponent;
                         while (end < text.size() && text.at(end).isDigit())
                             ++end;
+                        digits += text.mid(start, end - start);
                     }
                 }
                 Token token;
                 token.kind = Token::Number;
-                token.value = QLocale::c().toDouble(text.mid(i, end - i));
+                token.value = QLocale::c().toDouble(digits);
                 token.text = text.mid(i, end - i);
                 m_tokens.push_back(token);
                 i = end;
@@ -281,8 +313,16 @@ private:
                 case '*': token.kind = Token::Times; break;
                 case '/': token.kind = Token::Divide; break;
                 case '^': token.kind = Token::Caret; break;
-                case '(': case '[': case '{': token.kind = Token::Open; break;
-                case ')': case ']': case '}': token.kind = Token::Close; break;
+                case '(': case '[': case '{':
+                    token.kind = Token::Open;
+                    argumentLists.push_back(!m_tokens.empty() && m_tokens.back().kind == Token::Name
+                                            && isFunctionName(m_tokens.back().text));
+                    break;
+                case ')': case ']': case '}':
+                    token.kind = Token::Close;
+                    if (!argumentLists.empty())
+                        argumentLists.pop_back();
+                    break;
                 case ',': case ';': token.kind = Token::Comma; break;
                 case '|': token.kind = Token::Bar; break;
                 case '!': token.kind = Token::Bang; break;
