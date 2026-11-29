@@ -14,8 +14,10 @@
 #include "backend.h"
 #include "graphview.h"
 #include "mathtools.h"
+#include "programmer.h"
 #include "systemtheme.h"
 #include "translator.h"
+#include "units.h"
 
 int main(int argc, char *argv[]) {
     QGuiApplication app(argc, argv);
@@ -61,6 +63,12 @@ int main(int argc, char *argv[]) {
         backend.setTextScale(textScale);
     });
 
+    // Declared before the engine so it outlives it: locals are destroyed in
+    // reverse order, and the engine's bindings still call it while tearing down.
+    MathTools mathTools(&app);
+    Programmer programmer(&app);
+    UnitConverter unitConverter(&app);
+
     QQmlApplicationEngine engine;
     QObject::connect(&translator, &Translator::changed, &engine, &QQmlEngine::retranslate);
     // The display is C++ text ("Error"), which retranslate() doesn't reach.
@@ -71,8 +79,9 @@ int main(int argc, char *argv[]) {
             qWarning().noquote() << warning.toString();
     });
     engine.rootContext()->setContextProperty(QStringLiteral("backend"), &backend);
-    MathTools mathTools(&app);
     engine.rootContext()->setContextProperty(QStringLiteral("mathTools"), &mathTools);
+    engine.rootContext()->setContextProperty(QStringLiteral("programmer"), &programmer);
+    engine.rootContext()->setContextProperty(QStringLiteral("unitConverter"), &unitConverter);
     qmlRegisterType<GraphView>("Omacalc", 1, 0, "GraphView");
 
     engine.load(QUrl(QStringLiteral("qrc:/Main.qml")));

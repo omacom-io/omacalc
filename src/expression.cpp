@@ -573,6 +573,11 @@ double Expression::evaluate(const double *variables) const {
     return m_root ? m_root->evaluate(variables) : notANumber;
 }
 
+bool Expression::isBuiltInName(const QString &name) {
+    const QString lower = name.toLower();
+    return isFunctionName(lower) || constants().contains(lower);
+}
+
 QString Expression::withoutAssignment(const QString &text) {
     const int equals = text.indexOf(QLatin1Char('='));
     if (equals < 0)

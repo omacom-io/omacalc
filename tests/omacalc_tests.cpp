@@ -13,8 +13,11 @@
 #include "backend.h"
 #include "expression.h"
 #include "mathtools.h"
+#include "programmer.h"
+#include "solver.h"
 #include "systemtheme.h"
 #include "translator.h"
+#include "units.h"
 
 namespace {
 void press(Backend &calculator, const QString &keys) {
@@ -607,6 +610,203 @@ private slots:
         QCOMPARE(withInvalidColor.themeAccent(), QStringLiteral("#2077b2"));
         QCOMPARE(withInvalidColor.themeSelection(), QStringLiteral("#2077b2"));
         QVERIFY(!withInvalidColor.darkMode());
+    }
+
+    void assignsVariables() {
+        MathTools tools;
+        QVariantMap result = tools.evaluate("r = 2 + 3", false, 0);
+        QVERIFY(result.value("ok").toBool());
+        QCOMPARE(result.value("assign").toString(), QStringLiteral("r"));
+        QCOMPARE(result.value("value").toDouble(), 5.0);
+
+        QVariantMap variables{{"r", 5.0}, {"rate", 0.5}};
+        result = tools.evaluate("2r + rate", false, 0, variables);
+        QVERIFY(result.value("ok").toBool());
+        QCOMPARE(result.value("value").toDouble(), 10.5);
+        // Names may be used before functions run together, as on paper.
+        QVERIFY(qAbs(tools.evaluate("pi r^2", false, 0, variables).value("value").toDouble()
+                     - M_PI * 25) < 1e-12);
+        QCOMPARE(tools.evaluate("Area = r ans", false, 2, variables).value("assign").toString(),
+                 QStringLiteral("area"));
+
+        QVERIFY(!tools.evaluate("sin = 3", false, 0).value("ok").toBool());
+        QVERIFY(!tools.evaluate("pi = 3", false, 0).value("ok").toBool());
+        QVERIFY(!tools.evaluate("ans = 3", false, 0).value("ok").toBool());
+        QVERIFY(!tools.evaluate("q + 1", false, 0, variables).value("ok").toBool());
+        QCOMPARE(MathTools::assignedName("x2 = 4"), QString());
+    }
+
+    void keepsTheScientificSession() {
+        MathTools tools;
+        QVariantMap session;
+        session.insert("ans", 42.0);
+        session.insert("variables", QVariantMap{{"r", 5.0}});
+        session.insert("history", QVariantList{QVariantMap{{"expression", "6 × 7"}, {"result", "42"}}});
+        tools.saveSession(session);
+
+        const QVariantMap loaded = MathTools().loadSession();
+        QCOMPARE(loaded.value("ans").toDouble(), 42.0);
+        QCOMPARE(loaded.value("variables").toMap().value("r").toDouble(), 5.0);
+        QCOMPARE(loaded.value("history").toList().first().toMap().value("expression").toString(),
+                 QStringLiteral("6 × 7"));
+    }
+
+    void findsRootsAndTurningPoints() {
+        auto analysis = analyzeFunction([](double x) { return x * x - 2; }, -10, 10);
+        QCOMPARE(int(analysis.roots.size()), 2);
+        QVERIFY(qAbs(analysis.roots[0] + std::sqrt(2.0)) < 1e-12);
+        QVERIFY(qAbs(analysis.roots[1] - std::sqrt(2.0)) < 1e-12);
+        QCOMPARE(int(analysis.extrema.size()), 1);
+        QVERIFY(!analysis.extrema[0].maximum);
+        QVERIFY(qAbs(analysis.extrema[0].x) < 1e-6);
+        QVERIFY(qAbs(analysis.extrema[0].y + 2) < 1e-10);
+
+        // Turning points are as exact as roots, not just to the half the
+        // digits a flat curve gives away.
+        analysis = analyzeFunction([](double x) { return x * x * x - 3 * x; }, -10, 10);
+        QCOMPARE(int(analysis.extrema.size()), 2);
+        QVERIFY(analysis.extrema[0].maximum);
+        QVERIFY(qAbs(analysis.extrema[0].x + 1) < 1e-10);
+        QVERIFY(qAbs(analysis.extrema[1].x - 1) < 1e-10);
+
+        // A double root only touches the axis.
+        analysis = analyzeFunction([](double x) { return (x - 0.3) * (x - 0.3); }, -5, 5);
+        QCOMPARE(int(analysis.roots.size()), 1);
+        QVERIFY(qAbs(analysis.roots[0] - 0.3) < 1e-6);
+
+        // The sign change of tan at π/2 is an asymptote, not a root.
+        analysis = analyzeFunction([](double x) { return std::tan(x); }, 1, 2);
+        QCOMPARE(int(analysis.roots.size()), 0);
+
+        analysis = analyzeFunction([](double x) { return std::sin(x); }, -10, 10);
+        QCOMPARE(int(analysis.roots.size()), 7);
+        QCOMPARE(int(analysis.extrema.size()), 6);
+        QVERIFY(qAbs(analysis.roots[3]) < 1e-14);
+        QVERIFY(qAbs(analysis.roots[4] - M_PI) < 1e-12);
+    }
+
+    void differentiates() {
+        const auto cube = [](double x) { return x * x * x; };
+        QVERIFY(qAbs(firstDerivative(cube, 2) - 12) < 1e-9);
+        QVERIFY(qAbs(secondDerivative(cube, 2) - 12) < 1e-6);
+        const auto sine = [](double x) { return std::sin(x); };
+        QVERIFY(qAbs(firstDerivative(sine, 1) - std::cos(1.0)) < 1e-10);
+        QVERIFY(qAbs(secondDerivative(sine, 1) + std::sin(1.0)) < 1e-6);
+        QVERIFY(qAbs(firstDerivative([](double x) { return std::exp(x); }, 10) - std::exp(10.0))
+                < 1e-9 * std::exp(10.0));
+    }
+
+    void solvesForTheInterface() {
+        MathTools tools;
+        QVariantMap result = tools.analyze("x^2 = 2", "-5", "5");
+        QVERIFY(result.value("ok").toBool());
+        QCOMPARE(result.value("roots").toList().size(), 2);
+        QCOMPARE(result.value("roots").toList().at(1).toMap().value("text").toString(),
+                 QStringLiteral("1.4142135623731"));
+        QVERIFY(tools.analyze("cos x = x", "-pi", "pi").value("roots").toList().size() == 1);
+        QVERIFY(!tools.analyze("x", "1", "1").value("ok").toBool());
+        QVERIFY(!tools.analyze("sin(", "0", "1").value("ok").toBool());
+
+        result = tools.differentiate("y = x^2", "3");
+        QVERIFY(result.value("ok").toBool());
+        QCOMPARE(result.value("yText").toString(), QStringLiteral("9"));
+        QCOMPARE(result.value("slopeText").toString(), QStringLiteral("6"));
+        QCOMPARE(result.value("curvatureText").toString(), QStringLiteral("2"));
+        const Expression tangent = Expression::compile(result.value("tangent").toString(), {"x"});
+        QVERIFY(tangent.isValid());
+        QVERIFY(qAbs(tangent.evaluate(4.0) - 15) < 1e-8);
+        QVERIFY(!tools.differentiate("1/x", "0").value("ok").toBool());
+        QCOMPARE(equationAsFunction("f(x) = x"), QStringLiteral(" x"));
+        QCOMPARE(equationAsFunction("x^2 = 2"), QStringLiteral("(x^2 ) - ( 2)"));
+    }
+
+    void calculatesInFixedWidths() {
+        const auto run = [](const QString &text, int base = 10, int width = 64, bool isSigned = true) {
+            const Programmer::Result result = Programmer::evaluateText(text, base, width, isSigned);
+            if (!result.ok)
+                qWarning() << text << result.error;
+            return Programmer::format(result.bits, 10, width, isSigned, false);
+        };
+        QCOMPARE(run("2 + 3 * 4"), QStringLiteral("14"));
+        QCOMPARE(run("0xff & 0b1010"), QStringLiteral("10"));
+        QCOMPARE(run("1 << 4 | 1"), QStringLiteral("17"));
+        QCOMPARE(run("5 xor 3"), QStringLiteral("6"));
+        QCOMPARE(run("5^3"), QStringLiteral("6"));
+        QCOMPARE(run("2 ** 10"), QStringLiteral("1024"));
+        QCOMPARE(run("~0"), QStringLiteral("-1"));
+        QCOMPARE(run("~0", 10, 64, false), QStringLiteral("18446744073709551615"));
+        QCOMPARE(run("127 + 1", 10, 8), QStringLiteral("-128"));
+        QCOMPARE(run("255 + 1", 10, 8, false), QStringLiteral("0"));
+        QCOMPARE(run("-7 / 2"), QStringLiteral("-3"));
+        QCOMPARE(run("-7 % 3"), QStringLiteral("-1"));
+        QCOMPARE(run("-16 >> 2"), QStringLiteral("-4"));
+        QCOMPARE(run("0x80 >> 4", 10, 8, false), QStringLiteral("8"));
+        QCOMPARE(run("ff + a", 16), QStringLiteral("265"));
+        QCOMPARE(run("add and 0xf0", 16), QStringLiteral("208"));
+        QCOMPARE(run("1010 shl 1", 2), QStringLiteral("20"));
+        QCOMPARE(run("1_000_000"), QStringLiteral("1000000"));
+        QCOMPARE(run("5and3"), QStringLiteral("1"));
+
+        QVERIFY(!Programmer::evaluateText("1 / 0", 10, 64, true).ok);
+        QVERIFY(!Programmer::evaluateText("12", 2, 64, true).ok);
+        QVERIFY(!Programmer::evaluateText("99999999999999999999", 10, 64, true).ok);
+        QVERIFY(!Programmer::evaluateText("(1 + 2", 10, 64, true).ok);
+        QVERIFY(!Programmer::evaluateText("", 10, 64, true).ok);
+    }
+
+    void showsProgrammerBases() {
+        Programmer programmer;
+        const QVariantMap result = programmer.evaluate("-5", 10, 16, true);
+        QVERIFY(result.value("ok").toBool());
+        QCOMPARE(result.value("hex").toString(), QStringLiteral("FFFB"));
+        QCOMPARE(result.value("dec").toString(), QStringLiteral("−5"));
+        QCOMPARE(result.value("oct").toString(), QStringLiteral("177 773"));
+        QCOMPARE(result.value("bin").toString(), QStringLiteral("1111 1111 1111 1011"));
+        QCOMPARE(result.value("bits").toList().size(), 16);
+        QCOMPARE(result.value("bits").toList().at(2).toInt(), 0);
+        QCOMPARE(programmer.evaluate("1234567", 10, 64, true).value("dec").toString(),
+                 QStringLiteral("1,234,567"));
+        QCOMPARE(programmer.evaluate("5", 10, 8, false).value("bin").toString(),
+                 QStringLiteral("0101"));
+
+        QCOMPARE(programmer.withBitFlipped(result.value("raw").toString(), 2, 10, 16, true),
+                 QStringLiteral("-1"));
+        QCOMPARE(programmer.withBitFlipped("0", 7, 16, 8, false), QStringLiteral("80"));
+        QCOMPARE(programmer.convertEntry("255", 10, 16, 64, 64, true), QStringLiteral("FF"));
+        QCOMPARE(programmer.convertEntry("FFFB", 16, 10, 16, 16, true), QStringLiteral("-5"));
+        QCOMPARE(programmer.convertEntry("-1", 10, 10, 8, 32, true), QStringLiteral("-1"));
+        QCOMPARE(programmer.convertEntry("300", 10, 10, 64, 8, false), QStringLiteral("44"));
+        QCOMPARE(programmer.convertEntry("1 +", 10, 16, 64, 64, true), QStringLiteral("1 +"));
+    }
+
+    void convertsUnits() {
+        const auto near = [](double a, double b) { return qAbs(a - b) <= 1e-9 * qMax(1.0, qAbs(b)); };
+        QVERIFY(near(UnitConverter::convertValue("length", "in", "cm", 1), 2.54));
+        QVERIFY(near(UnitConverter::convertValue("length", "mi", "km", 1), 1.609344));
+        QVERIFY(near(UnitConverter::convertValue("temperature", "c", "f", 100), 212));
+        QVERIFY(near(UnitConverter::convertValue("temperature", "f", "c", -40), -40));
+        QVERIFY(near(UnitConverter::convertValue("temperature", "k", "c", 0), -273.15));
+        QVERIFY(near(UnitConverter::convertValue("temperature", "r", "f", 491.67), 32));
+        QVERIFY(near(UnitConverter::convertValue("mass", "lb", "kg", 1), 0.45359237));
+        QVERIFY(near(UnitConverter::convertValue("data", "gib", "mb", 1), 1073.741824));
+        QVERIFY(near(UnitConverter::convertValue("angle", "turn", "deg", 1), 360));
+        QVERIFY(near(UnitConverter::convertValue("volume", "gal", "l", 1), 3.785411784));
+        QVERIFY(std::isnan(UnitConverter::convertValue("length", "in", "kg", 1)));
+
+        UnitConverter converter;
+        QVERIFY(converter.categories().size() >= 10);
+        for (const QVariant &category : converter.categories())
+            QVERIFY(!converter.units(category.toMap().value("id").toString()).isEmpty());
+        const QVariantMap result = converter.convert("length", "km", "2 * 1.5");
+        QVERIFY(result.value("ok").toBool());
+        QString metres;
+        for (const QVariant &row : result.value("rows").toList()) {
+            if (row.toMap().value("id") == QStringLiteral("m"))
+                metres = row.toMap().value("text").toString();
+        }
+        QCOMPARE(metres, QStringLiteral("3,000"));
+        QVERIFY(!converter.convert("length", "km", "2 +").value("ok").toBool());
+        QVERIFY(!converter.convert("length", "km", "1/0").value("ok").toBool());
     }
 
 private:

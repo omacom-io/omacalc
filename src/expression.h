@@ -40,6 +40,10 @@ public:
     // write on paper.
     static QString withoutAssignment(const QString &text);
 
+    // True for a function or constant name such as "sin" or "pi", which a
+    // user variable may not take over.
+    static bool isBuiltInName(const QString &name);
+
 private:
     std::shared_ptr<Node> m_root;
     QString m_error;

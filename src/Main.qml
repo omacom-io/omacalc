@@ -51,15 +51,20 @@ ApplicationWindow {
         onActivated: backend.pasteNumber()
     }
 
-    // Which face is showing: 0 Standard, 1 Scientific, 2 Graphing, 3 Integral.
+    // Which face is showing: 0 Standard, 1 Scientific, 2 Graphing,
+    // 3 Integral, 4 Solver, 5 Units, 6 Programmer.
     property int mode: 0
+    readonly property int modeCount: 7
+    function isWide(face) { return face >= 2 && face <= 4; }
+    // The keypad faces with more on them than Standard open taller.
+    function heightFactor(face) { return face === 6 ? 1.25 : (face === 1 || face === 5 ? 1.15 : 1); }
     readonly property var curveColors: [backend.themeAccent, "#e5737f", "#7fc8a9",
                                     "#6fa8dc", "#c792ea", "#e0b36c"]
 
     function setMode(next) {
         if (next === mode)
             return;
-        const wide = next >= 2;
+        const wide = isWide(next);
         const size = backend.defaultWindowSize();
         // Plots need room beside their inputs; the keypads do not. Only grow
         // or shrink when the window is far from the new face's size, so a
@@ -69,14 +74,19 @@ ApplicationWindow {
             height = Math.max(height, Math.round(size.height * 1.1));
         } else if (!wide && width > size.width * 1.5) {
             width = size.width;
-            height = next === 1 ? Math.round(size.height * 1.15) : size.height;
+            height = Math.round(size.height * heightFactor(next));
+        } else if (!wide && height < size.height * heightFactor(next) * 0.95) {
+            height = Math.round(size.height * heightFactor(next));
         }
         mode = next;
         Qt.callLater(function() {
             if (mode === 0) face.forceActiveFocus();
             else if (mode === 1) scientificPage.focusEntry();
             else if (mode === 2) graphPage.focusEntry();
-            else integralPage.focusEntry();
+            else if (mode === 3) integralPage.focusEntry();
+            else if (mode === 4) solverPage.focusEntry();
+            else if (mode === 5) unitsPage.focusEntry();
+            else programmerPage.focusEntry();
         });
     }
 
@@ -84,15 +94,24 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+2"; context: Qt.ApplicationShortcut; onActivated: win.setMode(1) }
     Shortcut { sequence: "Ctrl+3"; context: Qt.ApplicationShortcut; onActivated: win.setMode(2) }
     Shortcut { sequence: "Ctrl+4"; context: Qt.ApplicationShortcut; onActivated: win.setMode(3) }
+    Shortcut { sequence: "Ctrl+5"; context: Qt.ApplicationShortcut; onActivated: win.setMode(4) }
+    Shortcut { sequence: "Ctrl+6"; context: Qt.ApplicationShortcut; onActivated: win.setMode(5) }
+    Shortcut { sequence: "Ctrl+7"; context: Qt.ApplicationShortcut; onActivated: win.setMode(6) }
+    // Ctrl+Tab steps through the modes, as through tabs in a browser.
+    Shortcut { sequence: "Ctrl+Tab"; context: Qt.ApplicationShortcut; onActivated: win.setMode((win.mode + 1) % win.modeCount) }
+    Shortcut { sequence: "Ctrl+Shift+Tab"; context: Qt.ApplicationShortcut; onActivated: win.setMode((win.mode + win.modeCount - 1) % win.modeCount) }
 
     ModeBar {
         id: modeBar
         anchors.top: parent.top
         anchors.left: parent.left
+        anchors.right: parent.right
         anchors.topMargin: 10
         anchors.leftMargin: 12
+        anchors.rightMargin: 12
         current: win.mode
-        labels: [qsTr("Standard"), qsTr("Scientific"), qsTr("Graphing"), qsTr("Integral")]
+        labels: [qsTr("Standard"), qsTr("Scientific"), qsTr("Graphing"), qsTr("Integral"),
+                 qsTr("Solver"), qsTr("Units"), qsTr("Programmer")]
         pageColor: win.pageColor
         inkColor: win.inkColor
         accentColor: backend.themeAccent
@@ -143,6 +162,49 @@ ApplicationWindow {
         inkColor: win.inkColor
         accentColor: backend.themeAccent
         uiScale: win.pageScale
+    }
+
+    SolverPage {
+        id: solverPage
+        visible: win.mode === 4
+        anchors.top: modeBar.bottom
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        anchors.margins: 16
+        pageColor: win.pageColor
+        inkColor: win.inkColor
+        accentColor: backend.themeAccent
+        secondColor: win.curveColors[1]
+        uiScale: win.pageScale
+    }
+
+    UnitsPage {
+        id: unitsPage
+        visible: win.mode === 5
+        anchors.top: modeBar.bottom
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        anchors.margins: 16
+        pageColor: win.pageColor
+        inkColor: win.inkColor
+        accentColor: backend.themeAccent
+        uiScale: Math.max(0.8, Math.min(1.6, Math.min(win.width / 420, win.height / 640)))
+    }
+
+    ProgrammerPage {
+        id: programmerPage
+        visible: win.mode === 6
+        anchors.top: modeBar.bottom
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        anchors.margins: 16
+        pageColor: win.pageColor
+        inkColor: win.inkColor
+        accentColor: backend.themeAccent
+        uiScale: Math.max(0.8, Math.min(1.6, Math.min(win.width / 420, win.height / 700)))
     }
 
     Shortcut {

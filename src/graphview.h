@@ -25,6 +25,12 @@ class GraphView : public QQuickPaintedItem {
     Q_PROPERTY(double shadeFrom MEMBER m_shadeFrom WRITE setShadeFrom NOTIFY shadeChanged)
     Q_PROPERTY(double shadeTo MEMBER m_shadeTo WRITE setShadeTo NOTIFY shadeChanged)
 
+    // Points to mark on the plot, as {x, y, color}: the Solver's roots,
+    // turning points and the point of tangency.
+    // The curve at this index, if any, is drawn dashed: the Solver's tangent.
+    Q_PROPERTY(int dashedCurve MEMBER m_dashedCurve WRITE setDashedCurve NOTIFY appearanceChanged)
+    Q_PROPERTY(QVariantList markers MEMBER m_markers WRITE setMarkers NOTIFY markersChanged)
+
     Q_PROPERTY(bool hovering MEMBER m_hovering WRITE setHovering NOTIFY hoverChanged)
     Q_PROPERTY(QPointF hoverPoint MEMBER m_hoverPoint WRITE setHoverPoint NOTIFY hoverChanged)
 
@@ -46,6 +52,8 @@ public:
     void setShadeEnabled(bool enabled);
     void setShadeFrom(double from);
     void setShadeTo(double to);
+    void setMarkers(const QVariantList &markers);
+    void setDashedCurve(int index);
     void setHovering(bool hovering);
     void setHoverPoint(const QPointF &point);
     double centerX() const { return m_centerX; }
@@ -71,6 +79,7 @@ signals:
     void functionsChanged();
     void appearanceChanged();
     void shadeChanged();
+    void markersChanged();
     void hoverChanged();
     void viewChanged();
 
@@ -79,8 +88,10 @@ private:
     QColor colorFor(int index) const;
     void paintGrid(QPainter *painter);
     void paintShade(QPainter *painter);
-    void paintCurve(QPainter *painter, const Expression &function, const QColor &color);
+    void paintCurve(QPainter *painter, const Expression &function, const QColor &color,
+                    bool dashed = false);
     void paintHover(QPainter *painter);
+    void paintMarkers(QPainter *painter);
 
     QStringList m_functions;
     std::vector<Expression> m_compiled;
@@ -92,6 +103,9 @@ private:
     bool m_shadeEnabled = false;
     double m_shadeFrom = 0;
     double m_shadeTo = 0;
+
+    QVariantList m_markers;
+    int m_dashedCurve = -1;
 
     bool m_hovering = false;
     QPointF m_hoverPoint;

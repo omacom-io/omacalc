@@ -11,6 +11,8 @@ Rectangle {
     property alias shadeEnabled: graph.shadeEnabled
     property alias shadeFrom: graph.shadeFrom
     property alias shadeTo: graph.shadeTo
+    property alias markers: graph.markers
+    property alias dashedCurve: graph.dashedCurve
     property alias graph: graph
     property color pageColor: "#101010"
     property color inkColor: "#eeeeee"

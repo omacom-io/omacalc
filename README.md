@@ -39,8 +39,9 @@ Everything works from the keyboard too:
 
 ## Modes
 
-The tabs along the top switch modes, as do `Ctrl+1` to `Ctrl+4`. The window
-widens for the plotting modes.
+The tabs along the top switch modes, as do `Ctrl+1` to `Ctrl+7` and
+`Ctrl+Tab`. When the window is too narrow for every tab, they fold into one
+menu button. The window widens for the plotting modes.
 
 - **Standard** — the keypad calculator described above.
 - **Scientific** — type or tap a whole expression and see its value as you
@@ -48,6 +49,9 @@ widens for the plotting modes.
   switches the angle unit. `Enter` keeps the line in the history and stores
   the value as `ans`. Starting the next line with an operator continues from
   it. `Up` recalls the last line, and clicking a history line edits it again.
+  A line like `r = 5` stores a variable, so `π r^2` works on the next line;
+  stored variables show as chips that type their name when clicked. The
+  history, variables, `ans` and the angle unit are kept between launches.
 - **Graphing** — up to six curves `y = f(x)` in different colors. Drag to pan,
   scroll or pinch to zoom around the pointer, and double-click to reset. Hover
   to read each curve's value at the pointer. Asymptotes, as in `tan(x)` or
@@ -56,6 +60,20 @@ widens for the plotting modes.
   with adaptive Gauss–Kronrod quadrature as you type and shaded on the plot.
   Limits may be expressions (`pi/2`) or `inf`/`-inf` for improper integrals,
   so `e^(-x^2)` from `-inf` to `inf` gives √π ≈ `1.7724538509`.
+- **Solver** — the roots of `f(x)`, or of an equation such as `cos x = x`, in
+  a range, with its minima and maxima, all marked on the plot. Below them,
+  `f(a)`, `f′(a)` and `f″(a)` at a point, with the tangent drawn dashed.
+  Clicking a root or turning point takes the derivative there.
+- **Units** — one value in every unit of a kind at once: length, mass,
+  temperature, area, volume, speed, time, data, energy, power, pressure and
+  angle. The value may be an expression. Clicking a row copies its number,
+  and `⇄` switches to typing in that unit. Works offline.
+- **Programmer** — whole numbers of 8, 16, 32 or 64 bits, signed or
+  unsigned, shown in hex, decimal, octal and binary together; click a base
+  to type in it. Operators follow C: `& | ^ ~ << >>` (or `and or xor not shl
+  shr`), `+ − × ÷ %` and `**`, wrapping at the width as a register does.
+  `0x`, `0b` and `0o` prefixes pick a base. Each bit can be clicked to flip
+  it, and `Ctrl+C` copies the value in the current base.
 
 Expressions accept `+ − × ÷ ^ !`, parentheses, `|x|`, implicit multiplication
 (`2x`, `3(x+1)`, `xsinx`), `π`/`pi`, `e`, and the functions `sin cos tan cot

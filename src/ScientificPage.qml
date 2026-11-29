@@ -2,7 +2,9 @@ import QtQuick
 import QtQuick.Layouts
 
 // Type or tap a whole expression, such as "2sin(30) + √16", and see its
-// value as you go. Enter keeps it in the history and makes it "ans".
+// value as you go. Enter keeps it in the history and makes it "ans". A line
+// "r = 5" stores a variable for later lines, as in "πr²". The history, the
+// variables, ans and the angle unit are all kept between launches.
 Item {
     id: page
 
@@ -16,9 +18,50 @@ Item {
     property string shownExpression: ""
     property string shownResult: "0"
     property bool showingAnswer: false
+    // Name to value. Replaced, never changed in place, so bindings notice.
+    property var variables: ({})
+    readonly property var variableNames: Object.keys(variables).sort()
+    readonly property int historyLimit: 200
     readonly property var preview: entry.text.trim() === ""
         ? ({ ok: false, error: "" })
-        : mathTools.evaluate(entry.text, degrees, ans)
+        : mathTools.evaluate(entry.text, degrees, ans, variables)
+
+    function saveSession() {
+        const lines = [];
+        for (let i = 0; i < history.count; ++i)
+            lines.push({ expression: history.get(i).expression, result: history.get(i).result });
+        mathTools.saveSession({ ans: ans, degrees: degrees, variables: variables, history: lines });
+    }
+
+    function loadSession() {
+        const session = mathTools.loadSession();
+        if (session.ans !== undefined)
+            ans = session.ans;
+        if (session.degrees !== undefined)
+            degrees = session.degrees;
+        if (session.variables !== undefined)
+            variables = session.variables;
+        const lines = session.history || [];
+        for (let i = 0; i < lines.length && i < historyLimit; ++i)
+            history.append({ expression: String(lines[i].expression), result: String(lines[i].result) });
+    }
+
+    function setVariable(name, value) {
+        const next = Object.assign({}, variables);
+        if (value === undefined)
+            delete next[name];
+        else
+            next[name] = value;
+        variables = next;
+        saveSession();
+    }
+
+    function clearHistory() {
+        history.clear();
+        saveSession();
+    }
+
+    Component.onCompleted: loadSession()
 
     function mixColors(base, tint, amount) {
         return Qt.rgba(
@@ -34,13 +77,19 @@ Item {
         const text = entry.text.trim();
         if (text === "")
             return;
-        const result = mathTools.evaluate(text, degrees, ans);
+        const result = mathTools.evaluate(text, degrees, ans, variables);
         shownExpression = text;
         if (result.ok) {
             ans = result.value;
             shownResult = result.text;
             history.insert(0, { expression: text, result: result.text });
+            while (history.count > historyLimit)
+                history.remove(history.count - 1);
             entry.text = "";
+            if (result.assign !== undefined)
+                setVariable(result.assign, result.value);
+            else
+                saveSession();
         } else {
             shownResult = result.error;
         }
@@ -53,7 +102,7 @@ Item {
         if (key === "=") { commit(); return; }
         if (key === "clear") { entry.text = ""; showingAnswer = false; shownResult = "0"; shownExpression = ""; return; }
         if (key === "backspace") { entry.backspace(); return; }
-        if (key === "deg") { degrees = !degrees; return; }
+        if (key === "deg") { degrees = !degrees; saveSession(); return; }
         if (entry.text === "" && showingAnswer && /^[+\-−×÷*\/^!²]/.test(key))
             entry.insert("ans");
         entry.insert(key);
@@ -64,6 +113,32 @@ Item {
     ColumnLayout {
         anchors.fill: parent
         spacing: page.scaled(10)
+
+        Item {
+            Layout.fillWidth: true
+            visible: history.count > 0
+            implicitHeight: clearText.implicitHeight
+
+            Text {
+                id: clearText
+                anchors.right: parent.right
+                text: qsTr("Clear history")
+                color: clearHit.containsMouse ? page.inkColor
+                                              : page.mixColors(page.pageColor, page.inkColor, 0.45)
+                font.family: "iA Writer Mono S"
+                font.pixelSize: page.scaled(11)
+                Accessible.role: Accessible.Button
+                Accessible.name: text
+                MouseArea {
+                    id: clearHit
+                    anchors.fill: parent
+                    anchors.margins: -4
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: page.clearHistory()
+                }
+            }
+        }
 
         ListView {
             id: historyView
@@ -111,6 +186,70 @@ Item {
             }
         }
 
+        // The stored variables: a click types the name, × forgets it.
+        Flow {
+            Layout.fillWidth: true
+            visible: page.variableNames.length > 0
+            spacing: page.scaled(6)
+            layoutDirection: Qt.RightToLeft
+
+            Repeater {
+                model: page.variableNames
+
+                Rectangle {
+                    readonly property string name: modelData
+                    width: chipRow.implicitWidth + page.scaled(14)
+                    height: page.scaled(24)
+                    radius: height / 2
+                    color: page.mixColors(page.pageColor, page.inkColor, chipHit.containsMouse ? 0.12 : 0.06)
+                    border.width: 1
+                    border.color: page.mixColors(page.pageColor, page.accentColor, 0.5)
+                    Accessible.role: Accessible.Button
+                    Accessible.name: name
+
+                    Row {
+                        id: chipRow
+                        anchors.centerIn: parent
+                        spacing: page.scaled(6)
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: parent.parent.name + " = " + mathTools.evaluate(parent.parent.name, false, 0, page.variables).text
+                            color: page.inkColor
+                            font.family: "iA Writer Mono S"
+                            font.pixelSize: page.scaled(12)
+                        }
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: "×"
+                            color: removeHit.containsMouse ? "#e06c75"
+                                                           : page.mixColors(page.pageColor, page.inkColor, 0.5)
+                            font.family: "iA Writer Mono S"
+                            font.pixelSize: page.scaled(13)
+                            MouseArea {
+                                id: removeHit
+                                anchors.fill: parent
+                                anchors.margins: -4
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: page.setVariable(name, undefined)
+                            }
+                            Accessible.role: Accessible.Button
+                            Accessible.name: qsTr("Forget %1").arg(name)
+                        }
+                    }
+
+                    MouseArea {
+                        id: chipHit
+                        anchors.fill: parent
+                        anchors.rightMargin: page.scaled(20)
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: page.press(name)
+                    }
+                }
+            }
+        }
+
         Text {
             Layout.fillWidth: true
             horizontalAlignment: Text.AlignRight
@@ -143,7 +282,7 @@ Item {
         ExpressionField {
             id: entry
             Layout.fillWidth: true
-            placeholder: qsTr("e.g. 2sin(30) + √16")
+            placeholder: qsTr("e.g. 2sin(30) + √16, or r = 5")
             error: entry.text.trim() !== "" && !page.preview.ok ? page.preview.error : ""
             pageColor: page.pageColor
             inkColor: page.inkColor

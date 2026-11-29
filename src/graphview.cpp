@@ -265,10 +265,45 @@ void GraphView::paint(QPainter *painter) {
         paintShade(painter);
     for (size_t i = 0; i < m_compiled.size(); ++i) {
         if (m_compiled[i].isValid())
-            paintCurve(painter, m_compiled[i], colorFor(int(i)));
+            paintCurve(painter, m_compiled[i], colorFor(int(i)), int(i) == m_dashedCurve);
     }
+    paintMarkers(painter);
     if (m_hovering)
         paintHover(painter);
+}
+
+void GraphView::setDashedCurve(int index) {
+    if (index == m_dashedCurve)
+        return;
+    m_dashedCurve = index;
+    emit appearanceChanged();
+    update();
+}
+
+void GraphView::setMarkers(const QVariantList &markers) {
+    if (markers == m_markers)
+        return;
+    m_markers = markers;
+    emit markersChanged();
+    update();
+}
+
+void GraphView::paintMarkers(QPainter *painter) {
+    for (const QVariant &entry : std::as_const(m_markers)) {
+        const QVariantMap marker = entry.toMap();
+        const double x = marker.value(QStringLiteral("x")).toDouble();
+        const double y = marker.value(QStringLiteral("y")).toDouble();
+        if (!std::isfinite(x) || !std::isfinite(y))
+            continue;
+        const QPointF point(toPixelX(x), toPixelY(y));
+        if (point.x() < -10 || point.x() > width() + 10 || point.y() < -10 || point.y() > height() + 10)
+            continue;
+        const QColor color(marker.value(QStringLiteral("color"), m_ink.name()).toString());
+        painter->setPen(QPen(m_background, 2));
+        painter->setBrush(color.isValid() ? color : m_ink);
+        painter->drawEllipse(point, 5.5, 5.5);
+    }
+    painter->setBrush(Qt::NoBrush);
 }
 
 void GraphView::paintGrid(QPainter *painter) {
@@ -420,7 +455,8 @@ void GraphView::paintShade(QPainter *painter) {
     painter->setBrush(Qt::NoBrush);
 }
 
-void GraphView::paintCurve(QPainter *painter, const Expression &function, const QColor &color) {
+void GraphView::paintCurve(QPainter *painter, const Expression &function, const QColor &color,
+                           bool dashed) {
     const qreal w = width();
     const qreal h = height();
     QPainterPath path;
@@ -458,7 +494,8 @@ void GraphView::paintCurve(QPainter *painter, const Expression &function, const 
         lastY = y;
         lastX = x;
     }
-    painter->setPen(QPen(color, 2.5, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+    painter->setPen(QPen(color, dashed ? 1.75 : 2.5, dashed ? Qt::DashLine : Qt::SolidLine,
+                         Qt::RoundCap, Qt::RoundJoin));
     painter->setBrush(Qt::NoBrush);
     painter->drawPath(path);
 }
