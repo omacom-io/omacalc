@@ -20,6 +20,10 @@ Item {
             base.b + (tint.b - base.b) * amount, 1);
     }
     function scaled(pixels) { return Math.max(1, Math.round(pixels * uiScale)); }
+    // Side by side when there is room; otherwise, as in a narrow or tall
+    // tiled window, the inputs go on top and the plot fills the rest.
+    readonly property bool stacked: width < scaled(560) || height > width * 1.1
+
     function focusEntry() { functionField.input.forceActiveFocus(); }
 
     function recalculate() {
@@ -41,14 +45,17 @@ Item {
 
     Component.onCompleted: Qt.callLater(recalculate)
 
-    RowLayout {
+    GridLayout {
         anchors.fill: parent
-        spacing: page.scaled(14)
+        columns: page.stacked ? 1 : 2
+        columnSpacing: page.scaled(14)
+        rowSpacing: page.scaled(12)
 
         ColumnLayout {
-            Layout.preferredWidth: Math.max(page.scaled(240), page.width * 0.3)
-            Layout.maximumWidth: page.scaled(360)
-            Layout.fillHeight: true
+            Layout.preferredWidth: page.stacked ? -1 : Math.max(page.scaled(240), page.width * 0.3)
+            Layout.maximumWidth: page.stacked ? Number.POSITIVE_INFINITY : page.scaled(360)
+            Layout.fillWidth: page.stacked
+            Layout.fillHeight: !page.stacked
             spacing: page.scaled(12)
 
             ExpressionField {
@@ -152,9 +159,10 @@ Item {
                 }
             }
 
-            Item { Layout.fillHeight: true }
+            Item { Layout.fillHeight: true; visible: !page.stacked }
 
             Text {
+                visible: !page.stacked
                 Layout.fillWidth: true
                 wrapMode: Text.Wrap
                 text: qsTr("Limits can be expressions like pi/2, or inf and -inf for improper integrals. Try e^(-x^2) from -inf to inf.")
@@ -168,6 +176,7 @@ Item {
             id: plot
             Layout.fillWidth: true
             Layout.fillHeight: true
+            Layout.minimumHeight: page.scaled(160)
             functions: [functionField.text]
             colors: [page.accentColor]
             shadeEnabled: page.result.ok

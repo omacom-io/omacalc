@@ -13,6 +13,10 @@ Item {
     property color accentColor: "#5584aa"
     property real uiScale: 1
 
+    // The bit grid needs about a third of the page; in a short window the
+    // keypad needs that room more, and the BIN row still shows the bits.
+    readonly property bool showBits: height >= scaled(600)
+
     property int base: 10
     property int bitWidth: 64
     property bool signedMode: true
@@ -163,7 +167,7 @@ Item {
                 Rectangle {
                     readonly property bool active: page.base === modelData.base
                     width: parent.width
-                    height: Math.max(page.scaled(28), valueText.implicitHeight + page.scaled(6))
+                    height: Math.max(page.scaled(page.showBits ? 28 : 22), valueText.implicitHeight + page.scaled(4))
                     radius: Math.min(7, height * 0.2)
                     color: active ? page.mixColors(page.pageColor, page.accentColor, 0.16)
                                   : (baseHit.containsMouse ? page.mixColors(page.pageColor, page.inkColor, 0.06)
@@ -224,6 +228,7 @@ Item {
         // The bits, sixteen to a line from the top bit down, in nibbles.
         Column {
             Layout.fillWidth: true
+            visible: page.showBits
             spacing: page.scaled(3)
             Repeater {
                 model: page.bitWidth / 16 >= 1 ? page.bitWidth / 16 : 1
@@ -292,6 +297,7 @@ Item {
         GridLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
+            Layout.minimumHeight: page.scaled(150)
             Layout.topMargin: page.scaled(4)
             columns: 6
             rowSpacing: page.scaled(6)

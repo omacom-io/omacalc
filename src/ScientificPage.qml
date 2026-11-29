@@ -282,7 +282,7 @@ Item {
         ExpressionField {
             id: entry
             Layout.fillWidth: true
-            placeholder: qsTr("e.g. 2sin(30) + √16, or r = 5")
+            placeholder: width < page.scaled(330) ? qsTr("e.g. r = 5") : qsTr("e.g. 2sin(30) + √16, or r = 5")
             error: entry.text.trim() !== "" && !page.preview.ok ? page.preview.error : ""
             pageColor: page.pageColor
             inkColor: page.inkColor

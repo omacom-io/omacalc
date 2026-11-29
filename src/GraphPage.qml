@@ -18,6 +18,10 @@ Item {
             base.b + (tint.b - base.b) * amount, 1);
     }
     function scaled(pixels) { return Math.max(1, Math.round(pixels * uiScale)); }
+    // Side by side when there is room; otherwise, as in a narrow or tall
+    // tiled window, the inputs go on top and the plot fills the rest.
+    readonly property bool stacked: width < scaled(560) || height > width * 1.1
+
     function focusEntry() {
         const first = functionList.itemAtIndex(0);
         if (first)
@@ -48,20 +52,26 @@ Item {
         functionTexts = next.length > 0 ? next : [""];
     }
 
-    RowLayout {
+    GridLayout {
         anchors.fill: parent
-        spacing: page.scaled(14)
+        columns: page.stacked ? 1 : 2
+        columnSpacing: page.scaled(14)
+        rowSpacing: page.scaled(12)
 
         ColumnLayout {
-            Layout.preferredWidth: Math.max(page.scaled(240), page.width * 0.3)
-            Layout.maximumWidth: page.scaled(360)
-            Layout.fillHeight: true
+            Layout.preferredWidth: page.stacked ? -1 : Math.max(page.scaled(240), page.width * 0.3)
+            Layout.maximumWidth: page.stacked ? Number.POSITIVE_INFINITY : page.scaled(360)
+            Layout.fillWidth: page.stacked
+            Layout.fillHeight: !page.stacked
+            Layout.maximumHeight: page.stacked ? page.height * 0.45 : Number.POSITIVE_INFINITY
             spacing: page.scaled(10)
 
             ListView {
                 id: functionList
                 Layout.fillWidth: true
                 Layout.fillHeight: true
+                Layout.preferredHeight: contentHeight
+                Layout.minimumHeight: Math.min(contentHeight, page.scaled(60))
                 clip: true
                 spacing: page.scaled(10)
                 interactive: contentHeight > height
@@ -156,6 +166,7 @@ Item {
         GraphCanvas {
             Layout.fillWidth: true
             Layout.fillHeight: true
+            Layout.minimumHeight: page.scaled(160)
             functions: page.functionTexts
             colors: page.curveColors
             pageColor: page.pageColor

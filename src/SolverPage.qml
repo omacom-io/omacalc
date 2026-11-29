@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls
 import QtQuick.Layouts
 
 // Where a function is zero, where it turns, and how steep it is at a point.
@@ -27,6 +28,10 @@ Item {
             base.b + (tint.b - base.b) * amount, 1);
     }
     function scaled(pixels) { return Math.max(1, Math.round(pixels * uiScale)); }
+    // Side by side when there is room; otherwise, as in a narrow or tall
+    // tiled window, the inputs go on top and the plot fills the rest.
+    readonly property bool stacked: width < scaled(560) || height > width * 1.1
+
     function focusEntry() { functionField.input.forceActiveFocus(); }
 
     function recalculate() {
@@ -132,21 +137,38 @@ Item {
         }
     }
 
-    RowLayout {
+    GridLayout {
         anchors.fill: parent
-        spacing: page.scaled(14)
+        columns: page.stacked ? 1 : 2
+        columnSpacing: page.scaled(14)
+        rowSpacing: page.scaled(12)
 
+        // The results can run longer than the window, so they scroll, with
+        // a bar that shows there is more below.
         Flickable {
-            Layout.preferredWidth: Math.max(page.scaled(260), page.width * 0.32)
-            Layout.maximumWidth: page.scaled(380)
-            Layout.fillHeight: true
+            id: sideScroll
+            readonly property bool scrolls: contentHeight > height + 1
+            Layout.preferredWidth: page.stacked ? -1 : Math.max(page.scaled(260), page.width * 0.32)
+            Layout.maximumWidth: page.stacked ? Number.POSITIVE_INFINITY : page.scaled(380)
+            Layout.fillWidth: page.stacked
+            Layout.fillHeight: !page.stacked
+            Layout.preferredHeight: page.stacked ? Math.min(side.implicitHeight, page.height * 0.55) : -1
             contentHeight: side.implicitHeight
             clip: true
             boundsBehavior: Flickable.StopAtBounds
+            ScrollBar.vertical: ScrollBar {
+                policy: sideScroll.scrolls ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
+                contentItem: Rectangle {
+                    implicitWidth: page.scaled(4)
+                    radius: width / 2
+                    color: page.mixColors(page.pageColor, page.inkColor, parent.pressed ? 0.5 : 0.3)
+                }
+                background: null
+            }
 
             ColumnLayout {
                 id: side
-                width: parent.width
+                width: parent.width - (sideScroll.scrolls ? page.scaled(12) : 0)
                 spacing: page.scaled(12)
 
                 ExpressionField {
@@ -334,6 +356,7 @@ Item {
             id: plot
             Layout.fillWidth: true
             Layout.fillHeight: true
+            Layout.minimumHeight: page.scaled(160)
             functions: page.slope.ok && page.slope.tangent !== undefined
                 ? [page.analysis.function || functionField.text, page.slope.tangent]
                 : [page.analysis.function || functionField.text]
