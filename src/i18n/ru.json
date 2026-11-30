@@ -27,6 +27,7 @@
   "To b": "До b",
   "Accurate to about ±%1": "Точность около ±%1",
   "May be inaccurate: the function is hard to integrate in this range": "Может быть неточно: функцию трудно проинтегрировать на этом отрезке",
+  "No antiderivative in elementary functions found, so the value above is worked out numerically.": "Первообразная в элементарных функциях не найдена, поэтому значение выше вычислено численно.",
   "Limits can be expressions like pi/2, or inf and -inf for improper integrals. Try e^(-x^2) from -inf to inf.": "Пределы могут быть выражениями, например pi/2, или inf и -inf для несобственных интегралов. Попробуйте e^(-x^2) от -inf до inf.",
   "Undefined": "Не определено",
   "Limits: %1": "Пределы: %1",

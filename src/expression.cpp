@@ -142,6 +142,8 @@ struct Expression::Node {
     double resultScale = 1;
     double (*apply1)(double) = nullptr;
     double (*apply2)(double, double) = nullptr;
+    // The function's name as typed, such as "sin" or "abs" for |x|.
+    QString name;
     std::shared_ptr<Node> left;
     std::shared_ptr<Node> right;
 
@@ -487,7 +489,7 @@ private:
                 return nullptr;
             if (!accept(Token::Bar))
                 return fail(tr("A closing | is missing"));
-            return call1(std::fabs, Trig::None, inner);
+            return call1(QStringLiteral("abs"), std::fabs, Trig::None, inner);
         }
         case Token::Name:
             return parseName(token.text);
@@ -497,9 +499,10 @@ private:
         }
     }
 
-    NodePtr call1(double (*apply)(double), Trig trig, NodePtr argument) {
+    NodePtr call1(const QString &name, double (*apply)(double), Trig trig, NodePtr argument) {
         auto node = combine(Node::Call1, std::move(argument));
         node->apply1 = apply;
+        node->name = name;
         if (m_degrees && trig == Trig::Angle)
             node->argumentScale = pi / 180.0;
         else if (m_degrees && trig == Trig::Inverse)
@@ -507,9 +510,10 @@ private:
         return node;
     }
 
-    NodePtr call2(double (*apply)(double, double), NodePtr a, NodePtr b) {
+    NodePtr call2(const QString &name, double (*apply)(double, double), NodePtr a, NodePtr b) {
         auto node = combine(Node::Call2, std::move(a), std::move(b));
         node->apply2 = apply;
+        node->name = name;
         return node;
     }
 
@@ -562,16 +566,16 @@ private:
         NodePtr result;
         if (name == QStringLiteral("log")) {
             if (arguments.size() == 1)
-                result = call1(log10Of, Trig::None, arguments[0]);
+                result = call1(QStringLiteral("lg"), log10Of, Trig::None, arguments[0]);
             else if (arguments.size() == 2)
-                result = call2(logBase, arguments[0], arguments[1]);
+                result = call2(name, logBase, arguments[0], arguments[1]);
         } else if (unaryFunctions().contains(name)) {
             const Function1 function = unaryFunctions().value(name);
             if (arguments.size() == 1)
-                result = call1(function.apply, function.trig, arguments[0]);
+                result = call1(name, function.apply, function.trig, arguments[0]);
         } else if (binaryFunctions().contains(name)) {
             if (arguments.size() == 2)
-                result = call2(binaryFunctions().value(name).apply, arguments[0], arguments[1]);
+                result = call2(name, binaryFunctions().value(name).apply, arguments[0], arguments[1]);
         }
         if (!result)
             return fail(tr("Wrong number of arguments for %1").arg(name));
@@ -611,6 +615,52 @@ bool Expression::usesVariable(int index) const {
 
 double Expression::evaluate(const double *variables) const {
     return m_root ? m_root->evaluate(variables) : notANumber;
+}
+
+namespace {
+Expression::Term termOf(const Node &node) {
+    using Term = Expression::Term;
+    Term term;
+    const auto scaled = [](Term inner, double scale) {
+        if (scale == 1)
+            return inner;
+        Term product;
+        product.kind = Term::Multiply;
+        Term factor;
+        factor.value = scale;
+        product.arguments = {std::move(inner), factor};
+        return product;
+    };
+    switch (node.kind) {
+    case Node::Number: term.value = node.value; return term;
+    case Node::Variable: term.kind = Term::Variable; term.variable = node.variable; return term;
+    case Node::Negate: term.kind = Term::Negate; break;
+    case Node::Add: term.kind = Term::Add; break;
+    case Node::Subtract: term.kind = Term::Subtract; break;
+    case Node::Multiply: term.kind = Term::Multiply; break;
+    case Node::Divide: term.kind = Term::Divide; break;
+    case Node::Power: term.kind = Term::Power; break;
+    case Node::Factorial: term.kind = Term::Factorial; break;
+    case Node::Call1:
+        term.kind = Term::Call;
+        term.function = node.name;
+        term.arguments.push_back(scaled(termOf(*node.left), node.argumentScale));
+        return scaled(term, node.resultScale);
+    case Node::Call2:
+        term.kind = Term::Call;
+        term.function = node.name;
+        break;
+    }
+    if (node.left)
+        term.arguments.push_back(termOf(*node.left));
+    if (node.right)
+        term.arguments.push_back(termOf(*node.right));
+    return term;
+}
+}
+
+Expression::Term Expression::term() const {
+    return m_root ? termOf(*m_root) : Term();
 }
 
 bool Expression::isBuiltInName(const QString &name) {

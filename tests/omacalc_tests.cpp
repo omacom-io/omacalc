@@ -10,6 +10,7 @@
 #include <cmath>
 #include <limits>
 
+#include "antiderivative.h"
 #include "backend.h"
 #include "expression.h"
 #include "mathtools.h"
@@ -551,6 +552,55 @@ private slots:
         QVERIFY(!integral("sqrt(x)", -2, -1).ok);
     }
 
+    void findsAntiderivatives() {
+        QCOMPARE(antiderivative("sin(x)"), QStringLiteral("-cos(x)"));
+        QCOMPARE(antiderivative("x^2"), QStringLiteral("x^3/3"));
+        QCOMPARE(antiderivative("3x^2 - 2x + 1"), QStringLiteral("x^3 - x^2 + x"));
+        QCOMPARE(antiderivative("y = 2x"), QStringLiteral("x^2"));
+        QCOMPARE(antiderivative("1/x"), QStringLiteral("ln|x|"));
+        QCOMPARE(antiderivative("e^(2x+1)"), QStringLiteral("e^(2x + 1)/2"));
+        QCOMPARE(antiderivative("2^x"), QStringLiteral("2^x/ln(2)"));
+        QCOMPARE(antiderivative("sqrt(x)"), QStringLiteral("2x^(3/2)/3"));
+        QCOMPARE(antiderivative("(2x+1)^3"), QStringLiteral("(2x + 1)^4/8"));
+        QCOMPARE(antiderivative("tan(x)"), QStringLiteral("-ln|cos(x)|"));
+        QCOMPARE(antiderivative("x e^x"), QStringLiteral("x·e^x - e^x"));
+        QCOMPARE(antiderivative("1/(x^2+1)"), QStringLiteral("atan(x)"));
+        QCOMPARE(antiderivative("1/sqrt(1-x^2)"), QStringLiteral("asin(x)"));
+        QCOMPARE(antiderivative("2x e^(x^2)"), QStringLiteral("e^(x^2)"));
+        QCOMPARE(antiderivative("x(x^2+1)^5"), QStringLiteral("(x^2 + 1)^6/12"));
+        QCOMPARE(antiderivative("sin(x)^2"), QStringLiteral("x/2 - sin(2x)/4"));
+
+        // Whatever the form, each answer must differentiate back to f.
+        const QStringList harder = {
+            "x^2 sin(x)", "x ln(x)", "ln(x^2+1)", "atan(x)", "asin(x)", "1/(x^2-1)",
+            "(x^2+1)/(x+1)", "1/((x-1)(x+2)(x+3))", "1/(x^2+2x+5)", "sqrt(x^2+4x+5)",
+            "sqrt(1-x^2)", "e^x sin(x)", "cos(x)^3", "sin(x)^4", "sec(x)^2", "1/cos(x)",
+            "|x|", "ln(x)/x", "e^x/(e^x+1)", "x^2 e^(-x)", "lg(x)", "sinh(2x)",
+        };
+        for (const QString &function : harder) {
+            const QString found = antiderivative(function);
+            QVERIFY2(!found.isEmpty(), qPrintable(function));
+            const Expression f = Expression::compile(function, {"x"});
+            const Expression F = Expression::compile(found, {"x"});
+            QVERIFY2(F.isValid(), qPrintable(found));
+            for (double x : {0.37, 0.81, 1.23}) {
+                if (!std::isfinite(f.evaluate(x)))
+                    continue;  // asin(1.23)
+                const double h = 1e-5;
+                const double slope = (F.evaluate(x + h) - F.evaluate(x - h)) / (2 * h);
+                QVERIFY2(qAbs(slope - f.evaluate(x)) < 1e-5 * (1 + qAbs(f.evaluate(x))),
+                         qPrintable(function + " → " + found));
+            }
+        }
+
+        // No elementary antiderivative, or none this knows: no answer
+        // rather than a wrong one.
+        QVERIFY(antiderivative("e^(-x^2)").isEmpty());
+        QVERIFY(antiderivative("sin(x)/x").isEmpty());
+        QVERIFY(antiderivative("x^x").isEmpty());
+        QVERIFY(antiderivative("sin(").isEmpty());
+    }
+
     void evaluatesForTheInterface() {
         MathTools tools;
         QVariantMap result = tools.evaluate("ans * 2", false, 21);
@@ -563,6 +613,8 @@ private slots:
         result = tools.integrate("y = 2x", "0", "pi/pi + 1");
         QVERIFY(result.value("ok").toBool());
         QCOMPARE(result.value("text").toString(), QStringLiteral("4"));
+        QCOMPARE(result.value("antiderivative").toString(), QStringLiteral("x^2"));
+        QVERIFY(!tools.integrate("e^(-x^2)", "0", "1").contains("antiderivative"));
         QVERIFY(!tools.integrate("x", "zzz", "1").value("ok").toBool());
         QCOMPARE(tools.checkFunction("sin(x)"), QString());
         QVERIFY(!tools.checkFunction("sin(").isEmpty());

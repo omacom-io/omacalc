@@ -36,6 +36,21 @@ public:
     double evaluate(const double *variables = nullptr) const;
     double evaluate(double x) const { return evaluate(&x); }
 
+    // A plain copy of the compiled tree, for code that reasons about the
+    // expression's shape rather than its value, such as finding an
+    // antiderivative. Degree scaling shows up as a multiplication.
+    struct Term {
+        enum Kind { Number, Variable, Negate, Add, Subtract, Multiply, Divide, Power,
+                    Call, Factorial };
+        Kind kind = Number;
+        double value = 0;
+        int variable = 0;
+        // For a call: "sin", "abs", "log" with two arguments, and so on.
+        QString function;
+        std::vector<Term> arguments;
+    };
+    Term term() const;
+
     // Strips a leading "y =" or "f(x) =" so a graph accepts what people
     // write on paper.
     static QString withoutAssignment(const QString &text);

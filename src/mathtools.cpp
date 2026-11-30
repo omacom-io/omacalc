@@ -1,5 +1,6 @@
 #include "mathtools.h"
 
+#include "antiderivative.h"
 #include "backend.h"
 #include "expression.h"
 #include "solver.h"
@@ -222,6 +223,9 @@ QVariantMap MathTools::integrate(const QString &function, const QString &from,
         result.insert(QStringLiteral("error"), integrand.error());
         return result;
     }
+    const QString antiderivativeText = ::antiderivative(function);
+    if (!antiderivativeText.isEmpty())
+        result.insert(QStringLiteral("antiderivative"), antiderivativeText);
 
     const Expression lower = Expression::compile(from);
     const Expression upper = Expression::compile(to);

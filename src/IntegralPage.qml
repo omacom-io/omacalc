@@ -12,6 +12,17 @@ Item {
     property real uiScale: 1
 
     property var result: ({ ok: false, error: "" })
+    readonly property string antiderivative: result.antiderivative || ""
+    // F(x) is drawn dashed in a tint between the ink and the accent, so it
+    // reads as related to f(x) but not the same curve.
+    readonly property color antiderivativeColor: mixColors(inkColor, accentColor, 0.35)
+
+    // The parser's text made easier to read; the curve is drawn from the
+    // original, so this only has to look right.
+    function pretty(text) {
+        return text.replace(/sqrt/g, "√").replace(/pi/g, "π").replace(/ - /g, " − ")
+                   .replace(/^-/, "−").replace(/\(-/g, "(−");
+    }
 
     function mixColors(base, tint, amount) {
         return Qt.rgba(
@@ -146,6 +157,26 @@ Item {
                     }
                     Text {
                         width: parent.width
+                        visible: page.antiderivative !== ""
+                        topPadding: page.scaled(4)
+                        wrapMode: Text.Wrap
+                        text: "F(x) = " + page.pretty(page.antiderivative) + " + C"
+                        color: page.antiderivativeColor
+                        font.family: "iA Writer Mono S"
+                        font.pixelSize: page.scaled(14)
+                    }
+                    Text {
+                        width: parent.width
+                        visible: page.antiderivative === "" && functionField.text.trim() !== ""
+                                 && functionField.error === ""
+                        wrapMode: Text.Wrap
+                        text: qsTr("No antiderivative in elementary functions found, so the value above is worked out numerically.")
+                        color: page.mixColors(page.pageColor, page.inkColor, 0.45)
+                        font.family: "iA Writer Mono S"
+                        font.pixelSize: page.scaled(11)
+                    }
+                    Text {
+                        width: parent.width
                         visible: page.result.ok
                         wrapMode: Text.Wrap
                         text: page.result.converged
@@ -177,8 +208,10 @@ Item {
             Layout.fillWidth: true
             Layout.fillHeight: true
             Layout.minimumHeight: page.scaled(160)
-            functions: [functionField.text]
-            colors: [page.accentColor]
+            functions: page.antiderivative !== "" ? [functionField.text, page.antiderivative]
+                                                  : [functionField.text]
+            colors: [page.accentColor, page.antiderivativeColor]
+            dashedCurve: 1
             shadeEnabled: page.result.ok
             pageColor: page.pageColor
             inkColor: page.inkColor
