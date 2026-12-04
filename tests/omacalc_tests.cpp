@@ -1,6 +1,5 @@
 #include <QtTest>
 #include <QClipboard>
-#include <QElapsedTimer>
 #include <QGuiApplication>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -398,35 +397,32 @@ private slots:
         QCOMPARE(stored.value(QStringLiteral("unrelated")).toString(), QStringLiteral("kept"));
     }
 
-    void normalizesThePortalTextScale() {
-        bool known = false;
-        QCOMPARE(SystemTheme::normalizedTextScale(QVariant(1.25), &known), 1.25);
-        QVERIFY(known);
+    void followsOmarchyTextSizeSetting() {
+        QTemporaryDir config;
+        QVERIFY(config.isValid());
+        const QByteArray originalConfig = qgetenv("XDG_CONFIG_HOME");
+        struct ConfigRestorer {
+            QByteArray value;
+            ~ConfigRestorer() { qputenv("XDG_CONFIG_HOME", value); }
+        } restoreConfig{originalConfig};
+        QVERIFY(qputenv("XDG_CONFIG_HOME", config.path().toUtf8()));
 
-        known = false;
-        QCOMPARE(SystemTheme::normalizedTextScale(QVariant(4.0), &known), 3.0);
-        QVERIFY(known);
+        const QString settingsDirectory = config.path() + QStringLiteral("/omarchy");
+        QVERIFY(QDir().mkpath(settingsDirectory));
+        QFile settings(settingsDirectory + QStringLiteral("/shell.toml"));
+        QVERIFY(settings.open(QIODevice::WriteOnly | QIODevice::Text));
+        const QByteArray largeTextSize("[font]\nbase-size = 18\n");
+        QCOMPARE(settings.write(largeTextSize), qint64(largeTextSize.size()));
+        settings.close();
 
-        known = false;
-        QCOMPARE(SystemTheme::normalizedTextScale(QVariant(0.1), &known), 0.5);
-        QVERIFY(known);
-
-        known = false;
-        QCOMPARE(SystemTheme::normalizedTextScale(QVariant(0.0), &known), 1.0);
-        QVERIFY(!known);
-
-        known = false;
-        QCOMPARE(SystemTheme::normalizedTextScale(QVariant(QStringLiteral("nope")), &known), 1.0);
-        QVERIFY(!known);
-    }
-
-    void readsThePortalTextScaleWithoutStalling() {
-        QElapsedTimer timer;
-        timer.start();
         SystemTheme theme;
-        QVERIFY(timer.elapsed() < 2000);
-        QVERIFY(theme.textScale() >= 0.5);
-        QVERIFY(theme.textScale() <= 3.0);
+        QCOMPARE(theme.textScale(), 1.5);
+
+        QVERIFY(settings.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text));
+        const QByteArray smallTextSize("[font]\nbase-size = 9\n");
+        QCOMPARE(settings.write(smallTextSize), qint64(smallTextSize.size()));
+        settings.close();
+        QTRY_COMPARE_WITH_TIMEOUT(theme.textScale(), 0.75, 2000);
     }
 
     void everyCatalogParses() {
