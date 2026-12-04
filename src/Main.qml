@@ -118,7 +118,7 @@ ApplicationWindow {
                 text: backend.expression
                 color: win.mutedColor
                 elide: Text.ElideLeft
-                font.family: "iA Writer Mono S"
+                font.family: Qt.application.font.family
                 font.pixelSize: win.scaledSize(21)
             }
 
@@ -132,7 +132,7 @@ ApplicationWindow {
                 color: win.inkColor
                 fontSizeMode: Text.HorizontalFit
                 minimumPixelSize: win.scaledSize(22)
-                font.family: "iA Writer Mono S"
+                font.family: Qt.application.font.family
                 font.pixelSize: win.scaledSize(76)
             }
         }

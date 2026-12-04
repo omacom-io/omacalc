@@ -38,17 +38,14 @@ Everything works from the keyboard too:
 - `Ctrl+V` or `Super+V` pastes a number, with or without separators.
 
 Colors follow the current Omarchy theme (`~/.local/state/omarchy/current/theme/colors.toml`)
-and re-tint live when the theme changes. Text follows the desktop text size —
-`omarchy display text size`, or GNOME's `text-scaling-factor`.
+and re-tint live when the theme changes. Text follows the desktop text size and
+Omarchy's configured system monospace font.
+
 
 ## Requirements
 
 - Qt 6: `qt6-base`, `qt6-declarative`
 - `xdg-desktop-portal` and a portal backend
-
-The iA Writer Mono font is bundled under the SIL Open Font License 1.1; see
-`fonts/OFL.txt`. The font is copyright Information Architects Inc. and based on
-IBM Plex, copyright IBM Corp.
 
 ## Development
 
