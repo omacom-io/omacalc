@@ -1,5 +1,5 @@
 #include <QFont>
-#include <QFontDatabase>
+#include <QFontInfo>
 #include <QGuiApplication>
 #include <QIcon>
 #include <QQmlApplicationEngine>
@@ -15,13 +15,14 @@
 #include "translator.h"
 
 int main(int argc, char *argv[]) {
+    // Omacalc reads Omarchy's palette directly and does not need the session's
+    // GTK platform theme.
+    qputenv("QT_QPA_PLATFORMTHEME", "generic");
     QGuiApplication app(argc, argv);
     app.setApplicationName(QStringLiteral("omacalc"));
     app.setDesktopFileName(QStringLiteral("omacalc"));
     app.setWindowIcon(QIcon::fromTheme(QStringLiteral("omacalc")));
 
-    QFontDatabase::addApplicationFont(QStringLiteral(":/fonts/iAWriterMonoS-Regular.ttf"));
-    QFontDatabase::addApplicationFont(QStringLiteral(":/fonts/iAWriterMonoS-Bold.ttf"));
     app.setOrganizationName(QStringLiteral("Omacom"));
     app.setOrganizationDomain(QStringLiteral("omacom.io"));
 
@@ -40,7 +41,7 @@ int main(int argc, char *argv[]) {
 
     // Carry the desktop's text scale into the default font so the chrome that
     // inherits it (menus, dialogs) grows along with the keypad.
-    const QFont interfaceFont(QStringLiteral("iA Writer Mono S"));
+    const QFont interfaceFont(QFontInfo(QFont(QStringLiteral("monospace"))).family());
     const qreal basePointSize = interfaceFont.pointSizeF() > 0
         ? interfaceFont.pointSizeF()
         : app.font().pointSizeF();

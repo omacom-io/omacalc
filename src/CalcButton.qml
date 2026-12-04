@@ -52,7 +52,7 @@ Rectangle {
         visible: control.iconName === ""
         text: control.label
         color: control.kind === "equals" ? control.pageColor : control.inkColor
-        font.family: "iA Writer Mono S"
+        font.family: Qt.application.font.family
         font.pixelSize: Math.round(Math.min(parent.height * 0.42, parent.width * 0.3))
     }
 
